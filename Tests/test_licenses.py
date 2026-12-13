@@ -28,7 +28,7 @@ class LicenseDistributionTests(unittest.TestCase):
         info.write_bytes(plistlib.dumps({'CFBundleShortVersionString': version}))
         notice = (self.root / 'THIRD_PARTY_NOTICES.md').read_text()
         self.upstream = self.root / 'Sparkle-LICENSE'
-        self.upstream.write_text(notice.split('```text\n', 1)[1].rsplit('```', 1)[0])
+        self.upstream.write_text(notice.split('```text\n', 1)[1].split('```', 1)[0])
 
     def install(self):
         licenses.install(self.app, self.upstream)
@@ -72,6 +72,15 @@ class LicenseDistributionTests(unittest.TestCase):
         for changed in [original.replace('SOFTWARE.', ''), '\n'.join(line for line in original.splitlines() if not line.startswith('Copyright'))]:
             path.write_text(changed)
             with self.assertRaises(ValueError): licenses.source_files()
+
+    def test_ddc_notice_must_match_reviewed_transport(self):
+        path = self.root / 'THIRD_PARTY_NOTICES.md'
+        text = path.read_text()
+        for changed in [text.split('## AppleSiliconDDC')[0], text.replace('Istvan T.', 'Unknown'),
+                        text.replace('67ff964a', '00000000')]:
+            path.write_text(changed)
+            with self.assertRaisesRegex(ValueError, 'AppleSiliconDDC'):
+                licenses.source_files()
 
     def test_dependency_upgrade_cannot_reuse_stale_notices(self):
         path = self.root / 'Package.resolved'; data = json.loads(path.read_text())

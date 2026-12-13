@@ -1,6 +1,7 @@
 # Display Dials
 
-A macOS menu bar app for controlling Night Shift and switching light/dark appearance.
+A macOS menu bar app for display brightness, Night Shift and light/dark appearance.
+Point at a display and press the brightness keys to adjust it.
 Move the warmth slider fully left to turn Night Shift off; move right to turn it on
 and adjust its warmth. Press **Option–Command–N (⌥⌘N)** to toggle the macOS appearance.
 
@@ -32,8 +33,8 @@ application reopen shows it; automatic launch at login stays quietly in the menu
   Keyboard and accessibility changes also apply immediately.
 - **Status:** `On · …%`, `Off`, `Unavailable`, or an error. The percentage is the
   system's normalized warmth, not calibrated kelvin or a brightness measurement.
-- **More options (…):** Toggle Light / Dark Appearance, Launch at Login, Updates,
-  and Quit Display Dials.
+- **More options (…):** Toggle Light / Dark Appearance, Brightness Keys Follow
+  Pointer, Launch at Login, Updates, and Quit Display Dials.
 
 The slider remains usable when Night Shift is off. It is disabled only when the
 system API or Night Shift is unavailable. Hover over the status for details.
@@ -43,7 +44,38 @@ The app changes Night Shift globally and preserves its schedule. Settings persis
 when the app quits; macOS schedules and other utilities can subsequently change
 its enabled state. Turning it off leaves macOS's remembered warmth intact. Opening
 or polling the panel never changes settings or rounds an external strength value.
-Display Dials has no brightness adjustment, per-monitor settings or custom schedule.
+The warmth slider works independently of display brightness.
+
+## Adjust the display under the pointer
+
+**Brightness Keys Follow Pointer** defaults to on and remembers your choice.
+The feature starts working once macOS grants Accessibility access.
+
+1. If access is missing, open **More options (…) > Allow Brightness Keys in Accessibility…** and allow
+   Display Dials in **System Settings > Privacy & Security > Accessibility**.
+   Return to the app. A checkmark beside **Brightness Keys Follow Pointer**
+   means the feature is active. A dash means it is waiting for access or a retry.
+2. Point at the display you want to change. Press or hold the brightness keys
+   (F1/F2, or Fn–F1/Fn–F2 if your top row sends standard function keys).
+   You do not need to click or switch active windows.
+3. Turn off **Brightness Keys Follow Pointer** to return control to macOS.
+   If another utility intercepts brightness keys, enable this feature in only one app.
+
+If you used an ad hoc development build, macOS may still show its old permission.
+Remove the old Display Dials entry from Accessibility and add the installed
+release once. If access is already granted, use **Retry Brightness Keys** when
+that command appears.
+
+macOS handles the built-in panel, mirrored displays and modified shortcuts.
+For external displays, Display Dials tries native brightness control and DDC/CI.
+When hardware control is unavailable, the app smoothly dims that display in
+software. On supported SDR displays, the pointer dims with the image down to
+black. Keep the pointer on that display and press brightness up to bring the
+image back. The upper limit is the monitor’s existing brightness. With active
+HDR or unavailable color tables, a window dims the image and the system
+pointer may stay bright.
+Turning off the feature, quitting or changing the display configuration clears
+software dimming. Hardware changes remain on the display.
 
 ## Switch the macOS appearance
 
@@ -57,7 +89,7 @@ This changes macOS appearance independently of Night Shift.
 
 On first use, allow Display Dials to control **System Events** in the macOS
 Automation prompt. If denied, enable it in **System Settings > Privacy & Security
-> Automation**, then try again. Accessibility and Input Monitoring are not needed.
+> Automation**, then try again. This appearance shortcut needs no Accessibility or Input Monitoring access.
 No permission is requested merely by launching the app or running diagnostics.
 If another app owns the shortcut, the menu shows **⌥⌘N Unavailable — Retry**;
 release the combination in that app and retry, or use the menu action.
@@ -88,7 +120,8 @@ GitHub Pages hosts the signed feed. Sparkle system profiling is disabled.
 
 From **0.6.8**, the app and updater keep the same certificate-bound signing
 identity across releases. Users do not install or trust a certificate. Display
-Dials does not request Accessibility, Input Monitoring or Screen Recording.
+Dials uses Accessibility for brightness keys only. It does not request Input
+Monitoring or Screen Recording.
 Appearance switching requests Automation access to System Events; optional
 launch-at-login approval is managed by macOS as described above.
 
@@ -132,7 +165,10 @@ app_binary="$HOME/Library/Developer/DisplayDials/Display Dials.app/Contents/MacO
 
 `--status` queries an already running 0.6.8-or-later app for its own Night Shift,
 login-item and update state. From 0.6.12 it also reports shortcut registration and
-appearance-change errors. It does not launch the app. Other diagnostic commands
+appearance-change errors. Builds with pointer-based brightness report
+`brightnessKeysEnabled`, `brightnessKeysActive`, `softwareDimmedDisplays` and
+`gammaDimmedDisplays` (the subset using color tables).
+It does not launch the app. Other diagnostic commands
 run in the caller's context.
 
 These modes do not change Night Shift, start the updater or register login items.
