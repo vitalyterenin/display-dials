@@ -29,6 +29,14 @@ def source_files():
     sparkle = next(p for p in pins if p['identity'] == 'sparkle')['state']['version']
     if f'## Sparkle {sparkle}\n'.encode() not in files['THIRD_PARTY_NOTICES.md']:
         raise ValueError('Third-party notices do not match the pinned Sparkle version')
+    # The adapted DDC transport has no SwiftPM checkout to compare at build time.
+    notice = files['THIRD_PARTY_NOTICES.md'].partition(b'## AppleSiliconDDC\n')[2]
+    source, _, block = notice.partition(b'```text\n')
+    license_text, end, _ = block.partition(b'```')
+    if (b'waydabber/AppleSiliconDDC/tree/67ff964ab8123d9d35fadf7d8e1a7c677d31da14' not in source
+            or not end or hashlib.sha256(license_text).hexdigest() !=
+            '9579fbf551886b18575bfa39d918dda31fd75ce299d0cf06cc6f1731a7f4ec86'):
+        raise ValueError('Missing or changed AppleSiliconDDC source or license')
     return files, sparkle
 
 

@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("Display Dials: UI initialized; no display settings changed.")
             NSApp.terminate(nil)
         } else {
+            controller.brightnessKeys.start()
             runtimeStatus.start { [weak controller] in
                 guard let controller else { return [:] }
                 let snapshot = controller.warmth.readSnapshot()
@@ -58,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     "loginItemStatus": controller.loginItem.status.rawValue,
                     "loginItemEnabled": controller.loginItem.status == .enabled,
                     "loginItemRequiresApproval": controller.loginItem.requiresApproval,
+                    "brightnessKeysEnabled": controller.brightnessKeys.enabled,
+                    "brightnessKeysActive": controller.brightnessKeys.active,
+                    "gammaDimmedDisplays": controller.brightnessKeys.gammaCount,
+                    "softwareDimmedDisplays": controller.brightnessKeys.dimmedCount,
                     "appearanceShortcutRegistered": controller.appearanceShortcut.isRegistered,
                     "appearanceShortcutError": controller.appearanceShortcut.registrationError.map(String.init) ?? "",
                     "appearanceChangeInProgress": controller.appearance.isChanging,
@@ -73,7 +78,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        (popover.contentViewController as? PanelController)?.appearanceShortcut.stop()
+        let controller = popover.contentViewController as? PanelController
+        controller?.brightnessKeys.stop()
+        controller?.appearanceShortcut.stop()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

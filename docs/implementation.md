@@ -8,6 +8,10 @@
 | `Sources/DisplayDials/PanelController.swift` | Native panel, More options menu, action/readback coordination and visible-only polling |
 | `Sources/DisplayDials/NightShiftClient.swift` | Typed, injectable Night Shift interface and coherent post-read snapshots |
 | `Sources/NightShiftBridge/` | Objective-C adapter for the private Night Shift API |
+| `Sources/DisplayDials/BrightnessKeys.swift` | Media event tap, key routing and screen changes |
+| `Sources/DisplayDials/ExternalBrightness.swift` | Per-display hardware requests and software fallback |
+| `Sources/DisplayDials/DisplayBrightness.swift` | Native display brightness and DDC/CI transport |
+| `Sources/DisplayDials/SoftwareDimming.swift` | Animated per-display gamma tables and window fallback |
 | `Sources/DisplayDials/RuntimeStatus.swift` | Read-only local queries of the running app’s own state |
 | `Sources/DisplayDials/UpdateController.swift` | Sparkle startup, availability, and preferences |
 | `Sources/DisplayDials/WarmthAdjustment.swift` | Off/on mapping, ordered setting writes and failure handling |
@@ -37,7 +41,7 @@ The executable entry point handles `--status` first, then `--diagnostics`, then
 the AppKit application path (including `--smoke-test`). `AppDelegate` owns the
 status item, transient popover and status responder. The popover owns its
 `PanelController`; that controller owns the Night Shift client, updater, login-item
-adapter, appearance controller, global shortcut and visible-panel timer. These Swift controllers run on the main actor.
+adapter, appearance controller, global shortcut, brightness keys and visible-panel timer. These Swift controllers run on the main actor.
 The Objective-C bridge separately rejects invocations off the main thread.
 
 The main control flow is:
@@ -52,7 +56,8 @@ Native slider action
      -> WarmthAdjustment.apply -> DDWarmthClient writes
      -> record result -> fresh read -> panel update and knob reconciliation
 
-More options -> UpdateController / LoginItemController
+More options -> UpdateController / LoginItemController / BrightnessKeys
+Brightness keys -> BrightnessRouter -> ExternalBrightness -> hardware or SoftwareDimming
 Option–Command–N / More options -> AppearanceController -> SystemAppearanceClient -> System Events
 --status -> distributed notification -> running app snapshot -> JSON response
 ```
@@ -106,10 +111,11 @@ value back to macOS.
 More options opens a native `NSMenu`, populated from the running state each time:
 
 1. Toggle Light / Dark Appearance (⌥⌘N), with a shortcut retry row if registration failed.
-2. Launch at Login, with a System Settings action when approval is required.
-3. Updates, a submenu containing Check for Updates…, Automatically Check for
+2. Brightness Keys Follow Pointer, with an Accessibility or retry action when needed.
+3. Launch at Login, with a System Settings action when approval is required.
+4. Updates, a submenu containing Check for Updates…, Automatically Check for
    Updates, Automatically Install Updates, and the read-only Version row.
-4. Quit Display Dials.
+5. Quit Display Dials.
 
 `OptionsMenuPresentation` converts the button's bounds through window coordinates
 to a screen point and opens the menu with `in: nil`. This disconnects menu sizing
@@ -119,6 +125,31 @@ rectangle alone did not reliably prevent clipping when the button was inside a
 popover. Update commands reflect
 Sparkle availability; automatic installation is disabled in the menu while automatic
 checking is off. The version row is disabled deliberately because it has no action.
+
+## Brightness keys
+
+On a normal launch, `BrightnessKeys` installs a session event tap when enabled
+and trusted for Accessibility. The tap runs in common modes on the main run loop.
+It filters system-defined auxiliary buttons for brightness up/down and compares
+`NSEvent.mouseLocation` with `NSScreen.frame` in AppKit coordinates on each press
+or repeat. Releasing a key never changes brightness. macOS receives the release
+if it handled any part of that press. The app retries registration on activation.
+
+Each external screen has at most one hardware operation in flight. Repeats
+accumulate while a detached worker reads and adjusts DisplayServices or DDC/CI
+luminance. Private symbols resolve at runtime. The DDC transport matches the
+CoreDisplay framebuffer port to a single external proxy in IORegistry and
+validates the reply and bounds before writing. After a hardware failure, that
+display uses software dimming until display reconfiguration or feature reset.
+
+On SDR displays, `SoftwareDimming` scales each channel of the original Core
+Graphics transfer table, including the cursor in the fade. A screen display link
+(macOS 14+) or a 60 Hz timer (macOS 13) runs only during a 160 ms transition.
+Repeated presses retarget from the last rendered frame. Sixteen steps reach
+black. At full brightness, feature reset, display reconfiguration or normal
+exit, restore the original table only if the display still has our adjustment.
+Never reset all displays. Active HDR or unavailable tables use a click-through
+window instead, which cannot dim the system pointer.
 
 ## System appearance and global shortcut
 
@@ -186,8 +217,8 @@ rejects nonfinite or out-of-range strength values. No write occurs just from rea
 state or opening the panel.
 
 Changes apply through macOS globally, preserve its schedule, and persist after
-Display Dials exits. The app does not implement per-monitor controls or render a
-display overlay. Strength is a normalized 0–1 setting, not calibrated kelvin.
+Display Dials exits. Night Shift is global even when the brightness keys target a
+single display. Strength is a normalized 0–1 setting, not calibrated kelvin.
 
 ## Resource use and lifecycle
 
@@ -306,14 +337,18 @@ app_binary="$HOME/Library/Developer/DisplayDials/Display Dials.app/Contents/MacO
 diagnostics and initializes the UI, then exercises native menu geometry, live
 slider tracking and the isolated Off/on write-order helper. These checks do not
 write Night Shift or system appearance, register login items or start the updater.
-Appearance tests briefly register the global shortcut and remove it on completion.
+Appearance tests register a separate test shortcut and remove it on completion.
+Brightness tests cover media key routing, repeat and release handling, port
+matching, DDC replies, fade timing and color table scaling. They do not install
+the event tap or write display settings.
 Menu geometry tests
 briefly open their own popover/menu. The build script creates and signs the
 release bundle and verifies its code signature.
 
 `--status` queries the already running app through local distributed notifications,
 reporting its own version/build, Night Shift availability/state, native login-item
-status, update preferences and appearance-shortcut/error state. It does not start
+status, update preferences, appearance-shortcut/error state, brightness key
+activation and counts of software-dimmed and gamma-dimmed displays. It does not start
 another UI or change settings.
 A two-second timeout reports that no compatible app is running. This avoids
 mistaking a trusted diagnostic caller's context for the app's.

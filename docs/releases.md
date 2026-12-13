@@ -111,11 +111,13 @@ change the license, remove notices or regenerate the copyright year during a
 routine release without an explicit owner instruction.
 
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) includes Sparkle 2.10.1's complete
-upstream license and external notices. When upgrading a dependency, review the
+upstream license and external notices, plus the MIT notice for the adapted
+AppleSiliconDDC transport. When upgrading a dependency, review the
 new version's actual license and update these notices before packaging.
 
 `scripts/licenses.py` verifies complete MIT terms, the copyright notice and the
-pinned Sparkle version. `build-app.sh` compares the notices with the actual SwiftPM
+pinned Sparkle version. It checks the AppleSiliconDDC revision and license hash.
+`build-app.sh` compares the notices with the actual SwiftPM
 checkout license and copies both documents to `Contents/Resources/Licenses` before
 code signing. This keeps notices with the installed app after a drag install or
 a Sparkle update. Packaging verifies bundle copies, adds the same files to the DMG
@@ -187,12 +189,14 @@ not Developer ID signed or notarized; first downloaded launch may require
 **System Settings → Privacy & Security → Open Anyway**. Sparkle defaults to
 four-hour checks while running and respects saved update preferences.
 
-Display Dials does not request Accessibility, Input Monitoring or Screen Recording.
+From 0.7.0, brightness keys use Accessibility. Verify `brightnessKeysActive` in
+the installed app after granting access. An ad hoc build's hash-bound grant may
+need one-time replacement when moving to the signed release. Input Monitoring
+and Screen Recording are not requested.
 From 0.6.12, appearance switching requests Automation permission for System Events
 only on explicit action. Preserve `NSAppleEventsUsageDescription` and verify this
 grant in the installed app's own context before claiming permission continuity.
-Do not add those permissions as a signing workaround or claim their persistence
-was tested. Night Shift uses CoreBrightness and startup uses optional
+Record permission continuity only after testing the installed update. Night Shift uses CoreBrightness and startup uses optional
 `SMAppService.mainApp` registration. During a legacy identity transition, handle
 any native login-item approval through the existing Login Items UI; do not
 silently register, disable or re-enable the service. A later certificate or

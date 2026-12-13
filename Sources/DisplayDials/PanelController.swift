@@ -8,6 +8,7 @@ final class PanelController: NSViewController {
     let loginItem = LoginItemController()
     let appearance = AppearanceController()
     let appearanceShortcut = AppearanceShortcut()
+    let brightnessKeys = BrightnessKeys()
     let warmthSlider = WarmthSlider(frame: .zero)
     let statusLabel = NSTextField(labelWithString: "")
     private var settingError: String?
@@ -167,6 +168,19 @@ final class PanelController: NSViewController {
             unavailable.toolTip = "Another app may be using this shortcut. Release it there, then retry. macOS error: \(error)."
         }
         menu.addItem(.separator())
+        let brightness = menu.addItem(withTitle: "Brightness Keys Follow Pointer",
+            action: #selector(toggleBrightnessKeys), keyEquivalent: "")
+        brightness.target = self
+        brightness.isEnabled = !CommandLine.arguments.contains("--smoke-test")
+        brightness.state = brightnessKeys.active ? .on : (brightnessKeys.enabled ? .mixed : .off)
+        brightness.toolTip = "Use the brightness keys on the display under the pointer. External displays without hardware control use software dimming."
+        if brightnessKeys.enabled && !brightnessKeys.active {
+            let title = AXIsProcessTrusted() ? "Retry Brightness Keys" : "Allow Brightness Keys in Accessibility…"
+            let allow = menu.addItem(withTitle: title, action: #selector(allowBrightnessKeys), keyEquivalent: "")
+            allow.target = self
+            allow.isEnabled = brightness.isEnabled
+        }
+        menu.addItem(.separator())
         let launch = menu.addItem(
             withTitle: loginItem.requiresApproval ? "Launch at Login (Approval Required)" : "Launch at Login",
             action: #selector(changeLaunchAtLogin(_:)), keyEquivalent: "")
@@ -187,6 +201,20 @@ final class PanelController: NSViewController {
         let quit = menu.addItem(withTitle: "Quit Display Dials", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         return menu
+    }
+
+    @objc private func toggleBrightnessKeys() {
+        brightnessKeys.setEnabled(!brightnessKeys.enabled)
+        if brightnessKeys.enabled && !brightnessKeys.active { allowBrightnessKeys() }
+    }
+
+    @objc private func allowBrightnessKeys() {
+        if AXIsProcessTrusted() {
+            brightnessKeys.retry()
+        } else {
+            let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(options)
+        }
     }
 
     @objc func registerAppearanceShortcut() {
